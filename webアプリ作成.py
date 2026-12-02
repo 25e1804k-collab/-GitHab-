@@ -1,9 +1,6 @@
 import streamlit as st
 import requests
 import pandas as pd
-import json
-
-from openai import OpenAI
 from datetime import datetime, date, timedelta
 
 #①アプリの基本設定
@@ -16,38 +13,7 @@ st.set_page_config(
 st.title('ディズニー旅行プラン作成アプリ')
 st.write('ディズニーで最高の思い出をつくろう！')
 
-# ②APIキーの入力
-st.subheader("🔑 AI接続設定")
-
-api_key = st.text_input(
-    "OpenAI APIキーを入力してください",
-    type="password",
-    placeholder="sk-...",
-    help="APIキーは他人に公開しないでください。"
-)
-
-if st.button("APIキーを確認"):
-
-    if not api_key.strip():
-        st.warning("APIキーを入力してください。")
-
-    else:
-        try:
-            client = OpenAI(
-                api_key=api_key.strip()
-            )
-
-            client.models.list()
-
-            st.session_state["api_key"] = api_key.strip()
-
-            st.success("AIに接続できました")
-
-        except Exception as e:
-            st.error("接続できませんでした。")
-            st.exception(e)
-
-# ③ パークを選択
+# ② パークを選択
 st.subheader("🎡 パークを選択")
 
 park = st.radio("どちらのパークに行きますか？",
@@ -60,7 +26,7 @@ PARK_IDS = {
     "東京ディズニーシー": 275
 }
 
-# ④ パークごとのアトラクション
+# ③ パークごとのアトラクション
 if park == "東京ディズニーランド":
     park_info = {
         "name": "東京ディズニーランド",
@@ -144,7 +110,7 @@ elif park == "東京ディズニーシー":
             "センター・オブ・ジ・アース",
         ]}
     
-# ⑤ アトラクションを選択（最大10個）
+# ④ アトラクションを選択（最大10個）
 st.subheader("🎢 乗りたいアトラクション")
 selected_attractions = st.multiselect(
     "乗りたいアトラクションを選んでください（最大10個）",
@@ -152,7 +118,7 @@ selected_attractions = st.multiselect(
     max_selections=10
 )
 
-# ⑥ Queue-Timesからリアルタイム待ち時間を取得
+# ⑤ Queue-Timesからリアルタイム待ち時間を取得
 @st.cache_data(ttl=300)
 def get_wait_times(park_id):
 
@@ -192,7 +158,7 @@ def get_wait_times(park_id):
 
     return rides
 
-# ⑦ 待ち時間の表示
+# ⑥ 待ち時間の表示
 st.subheader("⏰ リアルタイム待ち時間")
 
 if selected_attractions:
@@ -245,28 +211,20 @@ if (
         "※アトラクション名の照合は、AIプラン作成時に行います。"
     )
 
-# ⑧ AIによる旅行プラン作成
-st.subheader("🤖 AI旅行プラン作成")
+# ⑦ Pythonによる旅行プラン作成
+st.subheader("🎉 旅行プラン作成")
 
 start_time = st.time_input(
     "何時からパークを回りますか？",
     value=datetime.strptime("09:00", "%H:%M").time()
 )
 
+if st.button("✨ 旅行プランを作成", type="primary"):
 
-if st.button("✨ AIで旅行プランを作成", type="primary"):
-
-    # APIキーの確認
-    if "api_key" not in st.session_state:
-
-        st.warning("先にAPIキーを確認してください。")
-
-    # アトラクションの確認
-    elif not selected_attractions:
+    if not selected_attractions:
 
         st.warning("アトラクションを選択してください。")
 
-    # 待ち時間の確認
     elif (
         "wait_data" not in st.session_state
         or st.session_state.get("wait_data_park") != park
@@ -276,268 +234,218 @@ if st.button("✨ AIで旅行プランを作成", type="primary"):
 
     else:
 
-        try:
+        wait_data = st.session_state["wait_data"]
 
-            client = OpenAI(
-                api_key=st.session_state["api_key"]
-            )
+        # アトラクション名を照合するための簡易対応表
+        name_mapping = {
+            "ビッグサンダーマウンテン": "Big Thunder Mountain",
+            "スプラッシュ・マウンテン": "Splash Mountain",
+            "プーさんのハニーハント": "Pooh's Hunny Hunt",
+            "美女と野獣”魔法のものがたり”": "Enchanted Tale of Beauty and the Beast",
+            "ソアリン：ファンタスティック・フライト": "Soaring: Fantastic Flight",
+            "タワー・オブ・テラー": "Tower of Terror",
+            "トイ・ストーリー・マニア！": "Toy Story Mania!",
+            "センター・オブ・ジ・アース": "Journey to the Center of the Earth",
+            "インディ・ジョーンズ・アドベンチャー：クリスタルスカルの魔宮": "Indiana Jones Adventure: Temple of the Crystal Skull",
+            "レイジングスピリッツ": "Raging Spirits"
+        }
 
-            wait_data = st.session_state["wait_data"]
+        # 日本語名とAPI名を照合
+        ride_info = []
 
-            # APIから取得したアトラクション一覧
-            api_rides = []
+        for attraction in selected_attractions:
 
-            for name, ride in wait_data.items():
+            api_name = name_mapping.get(attraction)
 
-                api_rides.append({
-                    "name": name,
-                    "area": ride["area"],
-                    "wait_time": ride["wait_time"],
-                    "is_open": ride["is_open"]
+            ride = wait_data.get(api_name) if api_name else None
+
+            # 名前が一致しない場合は部分一致も確認
+            if ride is None:
+
+                for name, data in wait_data.items():
+
+                    if attraction in name or name in attraction:
+                        api_name = name
+                        ride = data
+                        break
+
+            if ride is None:
+
+                ride_info.append({
+                    "attraction": attraction,
+                    "area": "エリア不明",
+                    "wait_time": 20,
+                    "is_open": None,
+                    "wait_display": "不明"
                 })
 
-            # ----------------------------------
-            # AIに渡す情報
-            # ----------------------------------
+            else:
 
-            prompt = f"""
-あなたはディズニー旅行のプランナーです。
+                wait = ride.get("wait_time")
 
-以下の情報を使って、乗りたいアトラクションの
-おすすめの順番を考えてください。
+                if isinstance(wait, (int, float)):
+                    wait_time = wait
+                    wait_display = f"{wait}分"
+                else:
+                    wait_time = 20
+                    wait_display = "不明（20分と仮定）"
 
-【パーク】
-{park}
+                ride_info.append({
+                    "attraction": attraction,
+                    "area": ride.get("area", "エリア不明"),
+                    "wait_time": wait_time,
+                    "is_open": ride.get("is_open"),
+                    "wait_display": wait_display
+                })
 
-【乗りたいアトラクション】
-{json.dumps(selected_attractions, ensure_ascii=False)}
+        # 休止中と営業中に分ける
+        open_rides = [
+            ride for ride in ride_info
+            if ride["is_open"] is not False
+        ]
 
-【現在取得できているアトラクション情報】
-{json.dumps(api_rides, ensure_ascii=False)}
+        closed_rides = [
+            ride for ride in ride_info
+            if ride["is_open"] is False
+        ]
 
-【条件】
+        # 待ち時間とエリアを考慮して順番を決定
+        ordered_rides = []
 
-1. 選択されたアトラクションをすべて含める。
-2. 待ち時間が短いアトラクションを優先的に考える。
-3. 同じエリアのアトラクションはできるだけまとめる。
-4. 現在の待ち時間と運営状況を参考にする。
-5. 休止中のアトラクションは最後にまとめる。
-6. 日本語のアトラクション名とAPIの英語名を対応させる。
-7. APIに存在しない場合はapi_nameをnullにする。
-8. APIにない待ち時間やエリアを作らない。
-9. 選択されていないアトラクションは追加しない。
+        remaining = open_rides.copy()
+        current_area = None
 
-【重要】
-api_nameには、API一覧に存在する名前を
-完全一致で入れてください。
-一致するものがなければnullにしてください。
+        while remaining:
 
-【出力形式】
-必ず以下のJSON形式で出力してください。
+            # 最初は待ち時間が短いものを選ぶ
+            if current_area is None:
 
-{{
-  "ordered_rides": [
-    {{
-      "attraction": "日本語のアトラクション名",
-      "api_name": "API上の正確な名前またはnull",
-      "reason": "この順番にした理由"
-    }}
-  ]
-}}
-"""
-
-            # ----------------------------------
-            # AIによる分析
-            # ----------------------------------
-
-            with st.spinner(
-                "AIが待ち時間とエリアを分析しています..."
-            ):
-
-                response = client.chat.completions.create(
-                    model="gpt-4o-mini",
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "あなたはディズニー旅行の "
-                                "プラン作成を専門とするAIです。"
-                                "必ず指定されたJSON形式で回答してください。"
-                            )
-                        },
-                        {
-                            "role": "user",
-                            "content": prompt
-                        }
-                    ],
-                    response_format={"type": "json_object"},
-                    temperature=0.2
+                next_ride = min(
+                    remaining,
+                    key=lambda x: x["wait_time"]
                 )
 
-                result = json.loads(
-                    response.choices[0].message.content
-                )
+            else:
 
-            # ----------------------------------
-            # AIの結果を整理
-            # ----------------------------------
+                # 同じエリアなら優先する
+                same_area = [
+                    ride for ride in remaining
+                    if ride["area"] == current_area
+                    and current_area != "エリア不明"
+                ]
 
-            ordered_rides = result.get("ordered_rides", [])
+                if same_area:
 
-            # 実際に選択したものだけを残す
-            valid_rides = []
-
-            for item in ordered_rides:
-
-                if item.get("attraction") in selected_attractions:
-
-                    if item["attraction"] not in [
-                        x["attraction"] for x in valid_rides
-                    ]:
-
-                        valid_rides.append(item)
-
-            # AIが出力しなかったものも追加
-            for attraction in selected_attractions:
-
-                if attraction not in [
-                    x["attraction"] for x in valid_rides
-                ]:
-
-                    valid_rides.append({
-                        "attraction": attraction,
-                        "api_name": None,
-                        "reason": "API情報を照合できなかったため、順番の参考として追加しました。"
-                    })
-
-            # ----------------------------------
-            # 予定時刻を計算
-            # ----------------------------------
-
-            current_time = datetime.combine(
-                date.today(),
-                start_time
-            )
-
-            schedule = []
-
-            for index, item in enumerate(valid_rides):
-
-                attraction = item["attraction"]
-                api_name = item.get("api_name")
-
-                # AIが選んだAPI名が本当に存在するか確認
-                ride = wait_data.get(api_name) if api_name else None
-
-                # 2つ目以降は移動時間を10分と仮定
-                if index > 0:
-                    current_time += timedelta(minutes=10)
-
-                arrival_time = current_time
-
-                if ride and ride["is_open"] is False:
-
-                    schedule.append({
-                        "順番": index + 1,
-                        "アトラクション": attraction,
-                        "到着予定": arrival_time.strftime("%H:%M"),
-                        "現在の待ち時間": "休止中",
-                        "終了予定": "—",
-                        "理由": item.get("reason", "")
-                    })
-
-                    continue
-
-                if ride and isinstance(ride["wait_time"], (int, float)):
-
-                    wait_time = ride["wait_time"]
-                    wait_display = f"{wait_time}分"
+                    next_ride = min(
+                        same_area,
+                        key=lambda x: x["wait_time"]
+                    )
 
                 else:
 
-                    # 待ち時間不明の場合は計画上20分と仮定
-                    wait_time = 20
-                    wait_display = "不明（計画上20分）"
+                    next_ride = min(
+                        remaining,
+                        key=lambda x: x["wait_time"]
+                    )
 
-                # 待ち時間と乗車時間を計算
-                # 乗車時間は10分と仮定
-                finish_time = (
-                    arrival_time
-                    + timedelta(minutes=wait_time + 10)
-                )
+            ordered_rides.append(next_ride)
+
+            current_area = next_ride["area"]
+
+            remaining.remove(next_ride)
+
+        # 休止中のアトラクションを最後に追加
+        ordered_rides.extend(closed_rides)
+
+        # 予定時刻を計算
+        current_time = datetime.combine(
+            date.today(),
+            start_time
+        )
+
+        schedule = []
+
+        for index, ride in enumerate(ordered_rides):
+
+            # 2つ目以降は移動時間を10分と仮定
+            if index > 0:
+                current_time += timedelta(minutes=10)
+
+            arrival_time = current_time
+
+            if ride["is_open"] is False:
 
                 schedule.append({
                     "順番": index + 1,
-                    "アトラクション": attraction,
+                    "エリア": ride["area"],
+                    "アトラクション": ride["attraction"],
                     "到着予定": arrival_time.strftime("%H:%M"),
-                    "現在の待ち時間": wait_display,
-                    "終了予定": finish_time.strftime("%H:%M"),
-                    "理由": item.get("reason", "")
+                    "現在の待ち時間": "休止中",
+                    "終了予定": "—"
                 })
 
-                current_time = finish_time
+                continue
 
-            # ----------------------------------
-            # 旅行プランの表示
-            # ----------------------------------
+            wait_time = ride["wait_time"]
 
-            st.success("旅行プランが完成しました！")
-
-            st.markdown(
-                "# 🎉 あなたのディズニー旅行プラン"
+            # 乗車時間は10分と仮定
+            finish_time = (
+                arrival_time
+                + timedelta(minutes=wait_time + 10)
             )
 
-            st.markdown(f"### 📍 {park}")
+            schedule.append({
+                "順番": index + 1,
+                "エリア": ride["area"],
+                "アトラクション": ride["attraction"],
+                "到着予定": arrival_time.strftime("%H:%M"),
+                "現在の待ち時間": ride["wait_display"],
+                "終了予定": finish_time.strftime("%H:%M")
+            })
 
-            st.markdown(
-                f"### 🕘 スタート時刻：{start_time.strftime('%H:%M')}"
-            )
+            current_time = finish_time
 
-            st.dataframe(
-                pd.DataFrame(schedule),
-                use_container_width=True,
-                hide_index=True
-            )
+        # 旅行プランの表示
+        st.success("旅行プランが完成しました！")
 
-            # ----------------------------------
-            # 補足情報
-            # ----------------------------------
+        st.markdown("# 🎉 あなたのディズニー旅行プラン")
+        st.markdown(f"### 📍 {park}")
+        st.markdown(
+            f"### 🕘 スタート時刻：{start_time.strftime('%H:%M')}"
+        )
 
-            st.subheader("💡 AIからのアドバイス")
+        st.dataframe(
+            pd.DataFrame(schedule),
+            use_container_width=True,
+            hide_index=True
+        )
 
-            for item in valid_rides:
+        # アドバイスの表示
+        st.subheader("💡 プラン作成のポイント")
 
-                ride = wait_data.get(item.get("api_name"))
+        st.write(
+            "・待ち時間が短いアトラクションを優先しました。"
+        )
 
-                if ride and ride["is_open"] is False:
+        st.write(
+            "・同じエリアのアトラクションをできるだけまとめました。"
+        )
 
-                    st.warning(
-                        f"{item['attraction']}：現在休止中です。"
-                    )
+        st.write(
+            "・休止中のアトラクションは最後にまとめました。"
+        )
 
-                st.write(
-                    f"**{item['attraction']}**"
-                )
+        st.info(
+            "このプランは現在の待ち時間を参考にした目安です。"
+            "実際の待ち時間や移動時間は変化します。"
+        )
 
-                st.write(item.get("reason", ""))
+        st.caption(
+            "計算上の仮定：アトラクション間の移動10分、"
+            "乗車時間10分、待ち時間不明の場合は20分。"
+        )
 
-            st.info(
-                "このプランは、現在の待ち時間を参考にした目安です。"
-                "実際の待ち時間や移動時間は変化します。"
-            )
-
-            st.caption(
-                "計算上の仮定：アトラクション間の移動10分、"
-                "乗車時間10分、待ち時間不明の場合は20分。"
-            )
-
-        except Exception as e:
-
-            st.error(
-                f"プランを作成できませんでした：{e}"
-            )
-
-# ⑨ データ提供元
+# ⑧ データ提供元
 st.divider()
 
 st.caption(
