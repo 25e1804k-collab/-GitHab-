@@ -109,7 +109,24 @@ elif park == "東京ディズニーシー":
             "海底２万マイル",
             "センター・オブ・ジ・アース",
         ]}
-    
+
+# 公式サイトのURL
+OFFICIAL_URLS = {
+    "東京ディズニーランド":
+        "https://www.tokyodisneyresort.jp/tdl/attraction.html",
+
+    "東京ディズニーシー":
+        "https://www.tokyodisneyresort.jp/tds/attraction.html"
+}
+
+st.subheader("📖 アトラクションの紹介")
+
+st.markdown(
+    f"アトラクションの詳しい内容は、"
+    f"[東京ディズニーリゾート公式サイト]({OFFICIAL_URLS[park]})"
+    f"から確認できます。"
+)
+
 # ④ アトラクションを選択（最大10個）
 st.subheader("🎢 乗りたいアトラクション")
 selected_attractions = st.multiselect(
