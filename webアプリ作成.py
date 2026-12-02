@@ -26,32 +26,33 @@ api_key = st.text_input(
     help="APIキーは他人に公開しないでください。"
 )
 
-col1, col2 = st.columns(2)
 
-with col1:
-    if st.button("APIキーを確認"):
-        if not api_key:
-            st.warning("APIキーを入力してください。")
-        else:
-            try:
-                client = OpenAI(api_key=api_key)
-                client.models.list()
+api_key = st.text_input(
+    "OpenAI APIキーを入力してください",
+    type="password",
+    placeholder="sk-..."
+)
 
-                st.session_state["api_key"] = api_key
-                st.success("AIに接続できました！")
+if st.button("APIキーを確認"):
 
-            except Exception:
-                st.error(
-                    "接続できませんでした。APIキーを確認してください。"
-                )
+    if not api_key.strip():
+        st.warning("APIキーを入力してください。")
 
-with col2:
-    if st.button("APIキーをリセット"):
-        st.session_state.pop("api_key", None)
-        st.rerun()
+    else:
+        try:
+            client = OpenAI(
+                api_key=api_key.strip()
+            )
 
-if "api_key" not in st.session_state:
-    st.info("AIを利用するには、APIキーを確認してください。")
+            client.models.list()
+
+            st.session_state["api_key"] = api_key.strip()
+
+            st.success("AIに接続できました")
+
+        except Exception as e:
+            st.error("接続できませんでした。")
+            st.exception(e)
 
 # ③ パークを選択
 st.subheader("🎡 パークを選択")
