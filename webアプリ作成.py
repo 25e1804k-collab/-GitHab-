@@ -26,13 +26,6 @@ api_key = st.text_input(
     help="APIキーは他人に公開しないでください。"
 )
 
-
-api_key = st.text_input(
-    "OpenAI APIキーを入力してください",
-    type="password",
-    placeholder="sk-..."
-)
-
 if st.button("APIキーを確認"):
 
     if not api_key.strip():
